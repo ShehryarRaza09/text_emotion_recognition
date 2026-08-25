@@ -1,9 +1,9 @@
 import torch
 
-from transformers import (
-    BertTokenizer,
-    BertForSequenceClassification
-)
+from transformers import RobertaForSequenceClassification, RobertaTokenizer
+
+model = RobertaForSequenceClassification.from_pretrained("SamLowe/roberta-base-go_emotions", num_labels=28)
+tokenizer = RobertaTokenizer.from_pretrained("SamLowe/roberta-base-go_emotions")
 emotion_labels = {
     0: "Admiration",
     1: "Amusement",
@@ -34,13 +34,8 @@ emotion_labels = {
     26: "Surprise",
     27: "Neutral"
 }
-model = BertForSequenceClassification.from_pretrained(
-    "models/emotion_model"
-)
-
-tokenizer = BertTokenizer.from_pretrained(
-    "models/emotion_model"
-)
+model = RobertaForSequenceClassification.from_pretrained("SamLowe/roberta-base-go_emotions", num_labels=28)
+tokenizer = RobertaTokenizer.from_pretrained("SamLowe/roberta-base-go_emotions")
 model.eval()
 
 def predict_emotion(text):
