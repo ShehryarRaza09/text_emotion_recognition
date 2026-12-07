@@ -14,46 +14,42 @@ from sklearn.model_selection import train_test_split
 
 from preprocess import load_data
 
-# Load datasets
+# GoEmotions has 27 emotions + neutral (label ids 0-27)
+NUM_LABELS = 28
+
+# Load datasets.
+# dataset/test.tsv is NOT used here: it is held out for src/evaluate.py, so the
+# reported scores measure performance on text the model has never seen.
 train_df = load_data("dataset/train.tsv")
 dev_df = load_data("dataset/dev.tsv")
-test_df = load_data("dataset/test.tsv")
 
-df = pd.concat(
-    [train_df, dev_df, test_df],
-    ignore_index=True
-)
 
-# Convert multi-label emotions like:
-# "0,1,11"
-# "3,4,22"
-# into single label:
-# 0
-# 3
+def to_single_label(frame):
+    # Convert multi-label emotions like "0,1,11" into a single label (the first one)
+    frame = frame.copy()
+    frame["label"] = frame["label"].astype(str).apply(
+        lambda x: int(x.split(",")[0])
+    )
+    return frame
 
-df["label"] = df["label"].astype(str)
 
-df["label"] = df["label"].apply(
-    lambda x: int(x.split(",")[0])
-)
+train_df = to_single_label(train_df)
+dev_df = to_single_label(dev_df)
 
-print(df.head())
+print(train_df.head())
 
-print(df["label"].value_counts())
+print(train_df["label"].value_counts())
 
-train_df, test_df = train_test_split(
-    df,
-    test_size=0.30,
+# Subsample for faster CPU training (stratified, so every emotion keeps its share)
+train_df, _ = train_test_split(
+    train_df,
+    train_size=10000,
     random_state=42,
-    stratify=df["label"]
-)
-train_df = train_df.sample(
-    n=10000,
-    random_state=42
+    stratify=train_df["label"]
 )
 
-test_df = test_df.sample(
-    n=3000,
+test_df = dev_df.sample(
+    n=min(3000, len(dev_df)),
     random_state=42
 )
 tokenizer = BertTokenizer.from_pretrained(
@@ -68,8 +64,8 @@ def tokenize(batch):
         max_length=128
     )
 
-train_dataset = Dataset.from_pandas(train_df)
-test_dataset = Dataset.from_pandas(test_df)
+train_dataset = Dataset.from_pandas(train_df, preserve_index=False)
+test_dataset = Dataset.from_pandas(test_df, preserve_index=False)
 
 train_dataset = train_dataset.map(tokenize, batched=True)
 test_dataset = test_dataset.map(tokenize, batched=True)
@@ -92,11 +88,9 @@ test_dataset.set_format(
     ]
 )
 
-num_labels = len(df["label"].unique())
-
 model = BertForSequenceClassification.from_pretrained(
     "bert-base-uncased",
-    num_labels=num_labels
+    num_labels=NUM_LABELS
 )
 
 training_args = TrainingArguments(
