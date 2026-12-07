@@ -1,44 +1,29 @@
 import torch
 
-from transformers import RobertaForSequenceClassification, RobertaTokenizer
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-model = RobertaForSequenceClassification.from_pretrained("SamLowe/roberta-base-go_emotions", num_labels=28)
-tokenizer = RobertaTokenizer.from_pretrained("SamLowe/roberta-base-go_emotions")
-emotion_labels = {
-    0: "Admiration",
-    1: "Amusement",
-    2: "Anger",
-    3: "Annoyance",
-    4: "Approval",
-    5: "Caring",
-    6: "Confusion",
-    7: "Curiosity",
-    8: "Desire",
-    9: "Disappointment",
-    10: "Disapproval",
-    11: "Disgust",
-    12: "Embarrassment",
-    13: "Excitement",
-    14: "Fear",
-    15: "Gratitude",
-    16: "Grief",
-    17: "Joy",
-    18: "Love",
-    19: "Nervousness",
-    20: "Optimism",
-    21: "Pride",
-    22: "Realization",
-    23: "Relief",
-    24: "Remorse",
-    25: "Sadness",
-    26: "Surprise",
-    27: "Neutral"
-}
-model = RobertaForSequenceClassification.from_pretrained("SamLowe/roberta-base-go_emotions", num_labels=28)
-tokenizer = RobertaTokenizer.from_pretrained("SamLowe/roberta-base-go_emotions")
+# Pretrained RoBERTa fine-tuned on GoEmotions (27 emotions + neutral).
+# It is a *multi-label* model: each emotion gets an independent sigmoid score.
+MODEL_NAME = "SamLowe/roberta-base-go_emotions"
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+model = AutoModelForSequenceClassification.from_pretrained(MODEL_NAME)
 model.eval()
 
-def predict_emotion(text):
+# Label names come from the model itself so they always match its outputs
+emotion_labels = {
+    int(i): name.capitalize() for i, name in model.config.id2label.items()
+}
+
+
+def predict_emotions(text, top_k=3):
+    """Return the top_k (emotion, score) pairs, highest first.
+
+    Scores are independent probabilities (0-1) because the model is multi-label.
+    """
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Please enter some text.")
 
     inputs = tokenizer(
         text,
@@ -51,26 +36,15 @@ def predict_emotion(text):
     with torch.no_grad():
         outputs = model(**inputs)
 
-    probs = torch.softmax(
-        outputs.logits,
-        dim=1
-    )
+    probs = torch.sigmoid(outputs.logits)[0]
+    scores, indices = torch.topk(probs, k=min(top_k, probs.numel()))
 
-    confidence = torch.max(probs).item()
+    return [
+        (emotion_labels.get(int(i), "Unknown"), float(s))
+        for s, i in zip(scores, indices)
+    ]
 
-    prediction = int(torch.argmax(
-        probs,
-        dim=1
-    ).item())
 
-    predicted_emotion = emotion_labels.get(
-        prediction,
-        "Unknown"
-    )
-
-    predicted_emotion = emotion_labels.get(
-    prediction,
-    "Unknown"
-    )
-
-    return predicted_emotion, confidence
+def predict_emotion(text):
+    """Return (most likely emotion, its probability)."""
+    return predict_emotions(text, top_k=1)[0]

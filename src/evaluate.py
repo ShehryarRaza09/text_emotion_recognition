@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -99,6 +101,7 @@ plt.ylabel("Actual")
 
 plt.tight_layout()
 
+os.makedirs("outputs", exist_ok=True)
 plt.savefig(
     "outputs/confusion_matrix.png"
 )
